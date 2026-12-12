@@ -1,4 +1,5 @@
 import com.android.build.api.dsl.ApplicationExtension
+import im.angry.openeuicc.build.MagiskModuleExtension
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,6 +7,10 @@ plugins {
     id("im.angry.openeuicc.build.versioning")
     id("im.angry.openeuicc.build.signing")
     id("im.angry.openeuicc.build.magisk-module")
+}
+
+configure<MagiskModuleExtension> {
+    supportUrl = "https://gitea.angry.im/PeterCxy/OpenEUICC/src/branch/HEAD/docs/MAGISK.md"
 }
 
 configure<ApplicationExtension> {

@@ -1,45 +1,49 @@
 package im.angry.openeuicc.build
 
+import com.android.build.api.artifact.Artifacts
 import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
-import com.android.build.api.variant.BuiltArtifactsLoader
 import org.gradle.api.DefaultTask
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.file.*
-import org.gradle.api.provider.Property
+import org.gradle.api.provider.*
 import org.gradle.api.tasks.*
 import org.gradle.api.tasks.bundling.*
-import java.io.File
 import java.io.Serializable
 import javax.inject.Inject
 import kotlin.text.replace
+
+interface MagiskModuleExtension {
+    val supportUrl: Property<String>
+}
 
 class MagiskModulePlugin : Plugin<Project> {
     override fun apply(project: Project) {
         val applicationExt = project.extensions.getByType(ApplicationExtension::class.java)
         val androidComponents = project.extensions.getByType(ApplicationAndroidComponentsExtension::class.java)
+        val extension = project.extensions.create("magiskModule", MagiskModuleExtension::class.java)
         // Magisk Module are generated only for debug builds
         // Release builds are intended for AOSP integration
         androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
             val assembleName = "assemble${variant.name.replaceFirstChar { it.uppercase() }}"
             val taskName = "${assembleName}MagiskModule"
             val dirName = "${taskName}Dir"
-            val output = checkNotNull(variant.outputs.firstOrNull()) { "The variant ${variant.name} has no outputs" }
-            val moduleConfiguration = MagiskModuleConfiguration(
-                appName = project.rootProject.name,
-                pkgName = checkNotNull(applicationExt.defaultConfig.applicationId),
-                versionName = checkNotNull(output.versionName.orNull) { "The variant ${variant.name} has no versionName" },
-                versionCode = checkNotNull(output.versionCode.orNull) { "The variant ${variant.name} has no versionCode" },
-                buildType = checkNotNull(variant.buildType),
+            val output = variant.outputs.first { it.versionName.isPresent && it.versionCode.isPresent }
+            val moduleConfiguration = mapOf(
+                "{APP_NAME}" to project.rootProject.name,
+                "{PKG_NAME}" to checkNotNull(applicationExt.defaultConfig.applicationId),
+                "{BUILD_TYPE}" to checkNotNull(variant.buildType),
+                "{VERSION_NAME}" to output.versionName.get(),
+                "{VERSION_CODE}" to output.versionCode.get().toString(),
+                "{SUPPORT_URL}" to extension.supportUrl.get(),
             )
             val moduleDirTask = project.tasks.register(dirName, MagiskModuleDirTask::class.java) {
                 description = "Create Magisk module directory for ${variant.name} variant"
                 dependsOn(assembleName)
                 configuration.set(moduleConfiguration)
-                apkDir.set(variant.artifacts.get(SingleArtifact.APK))
-                artifactLoader = variant.artifacts.getBuiltArtifactsLoader()
+                artifacts = project.provider { variant.artifacts }
                 with(project.layout) {
                     outputDir.set(buildDirectory.dir("magisk/${variant.name}"))
                     magiskDir.set(projectDirectory.dir("magisk"))
@@ -60,20 +64,16 @@ class MagiskModulePlugin : Plugin<Project> {
     }
 }
 
-private data class MagiskModuleConfiguration(
-    val appName: String,
-    val pkgName: String,
-    val versionName: String,
-    val versionCode: Int,
-    val buildType: String,
-) : Serializable
-
 private abstract class MagiskModuleDirTask : DefaultTask() {
+    companion object {
+        private val META_FILES = arrayOf("update-binary", "updater-script")
+    }
+
     @get:Inject
     abstract val fs: FileSystemOperations
 
     @get:Input
-    abstract val configuration: Property<MagiskModuleConfiguration>
+    abstract val configuration: MapProperty<String, String>
 
     @get:InputFile
     abstract val whitelistFile: RegularFileProperty
@@ -81,31 +81,27 @@ private abstract class MagiskModuleDirTask : DefaultTask() {
     @get:InputDirectory
     abstract val magiskDir: DirectoryProperty
 
-    @get:InputDirectory
-    abstract val apkDir: DirectoryProperty
-
-    @get:Internal
-    abstract var artifactLoader: BuiltArtifactsLoader
-
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
+    @get:Internal
+    abstract var artifacts: Provider<Artifacts>
+
     @TaskAction
     fun build() {
-        // FIXME: Migrate to new overlay system
-        // See <https://topjohnwu.github.io/Magisk/guides.html#root-directory-overlay-system>
         val config = configuration.get()
         val rootDir = outputDir.get().asFile
-        val permPath = rootDir.resolve("system/system_ext/etc/permissions/privapp_whitelist_${config.pkgName}.xml")
-        val appPath = rootDir.resolve("system/system_ext/priv-app/${config.appName}/${config.appName}.apk")
+        val permPath = rootDir.resolve(formatText("system/system_ext/etc/permissions/privapp_whitelist_{PKG_NAME}.xml"))
+        val appPath = rootDir.resolve(formatText("system/system_ext/priv-app/{APP_NAME}/{APP_NAME}.apk"))
         val metaDir = rootDir.resolve("META-INF/com/google/android")
 
         fs.delete {
             delete(rootDir)
         }
         fs.copy {
-            val artifacts = artifactLoader.load(apkDir.get())
-                ?: throw RuntimeException("Cannot load APK artifacts")
+            val loader = artifacts.map { it.getBuiltArtifactsLoader() }.get()
+            val folder = artifacts.flatMap { it.get(SingleArtifact.APK) }.get()
+            val artifacts = checkNotNull(loader.load(folder)) { "Cannot load artifacts from $folder" }
             from(artifacts.elements.first().outputFile) { rename { appPath.name } }
             into(appPath.parentFile)
         }
@@ -114,21 +110,13 @@ private abstract class MagiskModuleDirTask : DefaultTask() {
             into(permPath.parentFile)
         }
         fs.copy {
-            from(magiskDir) { include("update-binary", "updater-script") }
+            from(magiskDir) { include(*META_FILES) }
             into(metaDir)
         }
-        for (name in listOf("module.prop", "customize.sh", "uninstall.sh")) {
-            val formatted = formatText(magiskDir.file(name).get().asFile.readText())
-            rootDir.resolve(name).writeText(formatted)
-        }
+        magiskDir.asFileTree.filterNot { it.name in META_FILES }
+            .forEach { rootDir.resolve(it.name).writeText(formatText(it.readText())) }
     }
 
-    private fun formatText(text: String) = with(configuration.get()) {
-        text
-            .replace("{APP_NAME}", appName)
-            .replace("{PKG_NAME}", pkgName)
-            .replace("{BUILD_TYPE}", buildType)
-            .replace("{VERSION_NAME}", versionName)
-            .replace("{VERSION_CODE}", versionCode.toString())
-    }
+    private fun formatText(text: String) = configuration.get().entries
+        .fold(text) { text, (placeholder, value) -> text.replace(placeholder, value) }
 }
