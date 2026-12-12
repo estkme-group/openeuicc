@@ -43,7 +43,6 @@ dependencies {
     api(libs.androidx.appcompat)
     api(libs.material)
     api(libs.androidx.constraintlayout)
-    //noinspection KtxExtensionAvailable
     api(libs.androidx.preference)
     api(libs.androidx.lifecycle.runtime.ktx)
     api(libs.androidx.lifecycle.service)

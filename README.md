@@ -61,12 +61,13 @@ git submodule update --init
 A file `keystore.properties` is required in the root directory. Template:
 
 ```ini
+storeType=JKS
+storeFile=/path/to/android/keystore.jks
 storePassword=my-store-password
 keyPassword=my-password
 keyAlias=my-key
 unprivKeyPassword=my-unpriv-password
 unprivKeyAlias=my-unpriv-key
-storeFile=/path/to/android/keystore
 ```
 
 Note that you must have a Java-compatible keystore generated first.

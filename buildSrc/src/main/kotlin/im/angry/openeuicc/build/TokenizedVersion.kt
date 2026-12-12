@@ -19,22 +19,14 @@ class TokenizedVersionPlugin : Plugin<Project> {
         val applicationExt = project.extensions.getByType(ApplicationExtension::class.java)
         val androidComponents = project.extensions.getByType(ApplicationAndroidComponentsExtension::class.java)
         androidComponents.onVariants { variant ->
-            val buildType = checkNotNull(applicationExt.buildTypes.findByName(variant.buildType.orEmpty())) {
-                "The variant ${variant.name} has no build type"
-            }
-            val output = checkNotNull(variant.outputs.firstOrNull()) {
-                "The variant ${variant.name} has no outputs"
-            }
-            val versionCode = checkNotNull(output.versionCode.orNull) {
-                "The variant ${variant.name} has no version code"
-            }
-            val versionName = checkNotNull(output.versionName.orNull) {
-                "The variant ${variant.name} has no version name"
-            }
+            val buildType = applicationExt.buildTypes.getByName(checkNotNull(variant.buildType) {
+                "Build type not found for variant ${variant.name}"
+            })
+            val output = variant.outputs.first { it.versionName.isPresent && it.versionCode.isPresent }
             val payload = buildPayload {
                 writeUTF(buildType.name)
-                writeUTF(versionName)
-                writeLong(versionCode.toLong())
+                writeUTF(output.versionName.get())
+                writeLong(output.versionCode.get().toLong())
             }
             val message = buildMessage(buildType.signingConfig?.getKey(), payload)
             val token = Base64.getUrlEncoder().withoutPadding().encodeToString(message)

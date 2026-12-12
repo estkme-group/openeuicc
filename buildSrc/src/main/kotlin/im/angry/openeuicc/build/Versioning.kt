@@ -6,8 +6,10 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
 
-class MyVersioningPlugin : Plugin<Project> {
+class VersioningPlugin : Plugin<Project> {
     override fun apply(project: Project) {
+        val androidComponents = project.extensions.getByType(ApplicationAndroidComponentsExtension::class.java)
+
         project.configure<ApplicationExtension> {
             defaultConfig {
                 versionCode = project.gitVersionCode
@@ -16,7 +18,6 @@ class MyVersioningPlugin : Plugin<Project> {
             }
         }
 
-        val androidComponents = project.extensions.getByType(ApplicationAndroidComponentsExtension::class.java)
         androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
             // FIXME: versionCode is a signed 32-bit int. Using Unix seconds here reaches (overflows in 2038).
             val versionCode = System.currentTimeMillis() / 1000
@@ -34,9 +35,7 @@ class MyVersioningPlugin : Plugin<Project> {
 }
 
 private fun Project.getVersionNameSuffix(name: String): String {
-    val applicationExt = checkNotNull(project.extensions.findByType(ApplicationExtension::class.java)) {
-        "The versioning plugin SHOULD BE applied to an Android application project."
-    }
+    val applicationExt = project.extensions.getByType(ApplicationExtension::class.java)
     return applicationExt.buildTypes.findByName(name)?.versionNameSuffix
         ?: applicationExt.defaultConfig.versionNameSuffix.orEmpty()
 }

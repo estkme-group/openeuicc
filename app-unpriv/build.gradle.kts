@@ -4,16 +4,15 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
+    id("im.angry.openeuicc.build.versioning")
+    id("im.angry.openeuicc.build.signing")
+    id("im.angry.openeuicc.build.tokenized-version")
 }
 
-signingKeystoreProperties {
+configure<KeystorePropertiesExtension> {
     keyAliasField = "unprivKeyAlias"
     keyPasswordField = "unprivKeyPassword"
 }
-
-pluginManager.apply(MyVersioningPlugin::class.java)
-pluginManager.apply(MySigningPlugin::class.java)
-pluginManager.apply(TokenizedVersionPlugin::class.java)
 
 configure<ApplicationExtension> {
     namespace = "im.angry.easyeuicc"
