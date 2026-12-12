@@ -31,7 +31,7 @@ class SigningPlugin : Plugin<Project> {
             val properties = project.keystoreProperties ?: return@configure // Skip if not found
 
             val apkSigningConfig = signingConfigs.create(signingName) {
-                storeType = properties.getProperty(extension.storeTypeField.get()).ifEmpty { "JKS" }
+                storeType = properties.getProperty(extension.storeTypeField.get()).orEmpty().ifEmpty { "JKS" }
                 storeFile = project.file(properties.getProperty(extension.storeFileField.get()))
                 storePassword = properties.getProperty(extension.storePasswordField.get())
                 keyAlias = properties.getProperty(extension.keyAliasField.get())
