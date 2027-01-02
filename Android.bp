@@ -55,12 +55,23 @@ android_app {
     resource_dirs: [
         "app/src/main/res",
     ],
-    required: ["privapp_whitelist_im.angry.openeuicc.xml"],
+    required: [
+        "privapp_whitelist_im.angry.openeuicc.xml",
+        "preinstalled-packages-platform-im.angry.openeuicc.xml"
+    ],
     manifest: "app/src/main/AndroidManifest.xml",
     privileged: true,
     platform_apis: true,
     system_ext_specific: true,
     certificate: "platform",
+}
+
+prebuilt_etc {
+    name: "preinstalled-packages-platform-im.angry.openeuicc.xml",
+    relative_install_path: "sysconfig",
+    src: "preinstalled-packages-platform-im.angry.openeuicc.xml",
+    system_ext_specific: true,
+    filename_from_src: true,
 }
 
 prebuilt_etc {
